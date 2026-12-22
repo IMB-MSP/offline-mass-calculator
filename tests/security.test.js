@@ -36,6 +36,10 @@ test('distribution hashes authorise only its exact script and style; reference h
   assert.ok(!fs.existsSync('data/nist-source.html'));
   assert.ok(!/<script\b/i.test(fs.readFileSync('data/nist-reference.txt','utf8')));
   const version=JSON.parse(fs.readFileSync('package.json')).version;
-  assert.ok(html.includes(`const APP_VERSION=${JSON.stringify(version)}`));
+  const manifest=JSON.parse(html.match(/const MANIFEST=(.*);/)[1]);
+  assert.equal(manifest.appVersion,version);
+  assert.ok(html.includes('Version '+version));
+  assert.equal((html.match(/data:font\/ttf;base64,/g)||[]).length,4);
+  assert.ok(html.includes('SIL OPEN FONT LICENSE'));
   assert.match(html,/Skyline targets \(work in progress\)/);
 });

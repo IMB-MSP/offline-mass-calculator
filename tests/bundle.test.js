@@ -209,3 +209,84 @@ test('untrusted names stay literal in the rendered result and selector',()=>{
  assert.ok(r.get('compoundSelect').options.some(o=>o.text.includes(name)));
  assert.equal(evaluate(h,'globalThis.alert'),undefined);
 });
+
+test('version panel and exported record match the accepted formula, settings, ion and preview',async()=>{
+ const h=harness(),r=h.registry;
+ r.get('formula').value='(CH3)2CHOH';
+ submit(r);
+ assert.equal(r.get('ready').hidden,true);
+ assert.equal(r.get('readout').hidden,false);
+ assert.equal(r.get('selectedName').textContent,'C3H8O');
+ r.get('detailIon').value='Na';r.get('detailIon').onchange();
+ r.get('observed').value='83.047';r.get('observed').oninput();
+ r.get('representation').value='nominal';r.get('representation').onchange();
+ evaluate(h,'globalThis.URL={createObjectURL(b){globalThis.blob=b;return "blob:sample"},revokeObjectURL(){}}');
+ r.get('metadata').onclick();
+ const data=JSON.parse(await evaluate(h,'blob.text()'));
+ assert.equal(data.schemaVersion,2);
+ assert.equal(data.engine,data.manifest.appVersion);
+ assert.equal(data.manifest.engine.id,'imb-msp-formula');
+ const versions=r.get('versions').textContent;
+ for(const d of data.manifest.referenceData){
+   assert.ok(versions.includes(d.snapshotVersion));
+   assert.match(d.sha256,/^[0-9a-f]{64}$/);
+ }
+ assert.equal(data.compounds[0].inputFormula,'(CH3)2CHOH');
+ assert.equal(data.compounds[0].formula,'C3H8O');
+ assert.equal(data.selection.target.adductId,'Na');
+ assert.equal(data.selection.preview.peaks.length,3);
+ assert.equal(data.comparison.observedMzInput,'83.047');
+ const na=data.ionResults.find(i=>i.adductId==='Na');
+ assert.equal(data.comparison.target.theoreticalMz,na.mz);
+ assert.equal(data.comparison.within,83.047>=na.lower&&83.047<=na.upper);
+ assert.ok(r.get('primaryMass').textContent.includes(na.mz.toFixed(5)));
+ r.get('clearAll').onclick();
+ assert.equal(r.get('ready').hidden,false);
+ assert.equal(evaluate(h,'metadata().selection.preview'),null);
+ assert.equal(evaluate(h,'metadata().comparison'),null);
+});
+
+test('metadata retains applied rows, losses and unavailable masses without exporting pending entries',()=>{
+ const h=harness(),r=h.registry;
+ r.get('batch').value='Test,C\nMissing,Tc\nTest,C';
+ r.get('previewPaste').onclick();r.get('apply').onclick();
+ r.get('negative').onclick();
+ r.get('batch').value='Draft,H2O';r.get('previewPaste').onclick();
+ const data=JSON.parse(evaluate(h,'JSON.stringify(metadata())'));
+ assert.equal(data.compoundCount,3);
+ assert.ok(data.errors.some(e=>e.compound===1 && e.error.includes('Insufficient H')));
+ assert.equal(data.compounds[1].mono,null);
+ assert.ok(data.compounds[1].warnings.length);
+ assert.ok(data.ionResults.every(i=>i.charge<0));
+ assert.equal(data.polarity,'negative');
+ assert.equal(data.tolerance,5);
+ assert.equal(data.unit,'ppm');
+ assert.ok(!JSON.stringify(data).includes('Draft'));
+});
+
+test('ESI controls never submit a formula and the compound list preserves selection',()=>{
+ const h=harness(),r=h.registry;
+ for(const id of ['positive','negative'])assert.ok(h.html.includes('<button type="button" id="'+id+'"'));
+ r.get('samples').onclick();
+ r.get('compoundList').children[1].onclick();
+ r.get('precision').value='8';r.get('precision').onchange();
+ assert.equal(evaluate(h,'selected'),2);
+ assert.equal(r.get('selectedName').textContent,'Glucose');
+ assert.equal(r.get('compoundList').children[1]['aria-pressed'],'true');
+ r.get('negative').onclick();
+ assert.equal(evaluate(h,'metadata().selection.target.compoundId'),2);
+ assert.match(r.get('ionCaption').textContent,/charge -1/);
+});
+
+test('tiny signed errors stay visible while comparison uses the original precision',()=>{
+  const h=harness(),r=h.registry;
+  r.get('formula').value='C8H10N4O2';submit(r);
+  r.get('detail').open=true;r.get('detail').ontoggle();
+  r.get('observed').value='195.087652';r.get('observed').oninput();
+  assert.match(r.get('match').textContent,/Within tolerance · -0\.00016 ppm/);
+  assert.ok(evaluate(h,'metadata().comparison.ppm')<0);
+  assert.equal(evaluate(h,'signedError(0,3)'),'0.000');
+  assert.equal(evaluate(h,'signedError(1e-10,8)'),'+1.0e-10');
+  r.get('formula').value='C0';submit(r);
+  assert.equal(r.get('status').textContent,'');
+});

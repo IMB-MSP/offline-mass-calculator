@@ -20,3 +20,18 @@ test('extra adduct registry definitions',()=>{assert.deepEqual(ion('C6H12O6','dN
 test('atom counts and mean masses across element types',()=>{assert.equal(masses(parseFormula('Ca3(PO4)2')).atoms,13);close(masses(parseFormula('C6H5Cl')).average,112.554975);close(masses(parseFormula('C6H5Br')).average,157.007475);close(masses(parseFormula('(CH3)2CHOH')).average,60.095);});
 
 test('delimiter detection ignores quoted tabs and rejects extra header fields',()=>{assert.equal(importCompounds('"Name\twith tab",C6H6').valid.length,1);assert.throws(()=>importCompounds('Name,Formula,Extra\nA,C,x'));});
+
+test('signed error and inclusive ppm bounds precede rounding',()=>{
+ // ±5 ppm at m/z 200 is ±0.001. A 10 nanounit excess is invisible at five decimals.
+ for(const sign of [-1,1]){
+   const edge=200+sign*0.001,outside=edge+sign*1e-8;
+   assert.equal(edge.toFixed(5),outside.toFixed(5));
+   close(matchMass(edge,200,5,'ppm').ppm,sign*5,1e-9);
+   assert.equal(matchMass(edge,200,5,'ppm').within,true);
+   assert.equal(matchMass(outside,200,5,'ppm').within,false);
+ }
+ for(const n of [NaN,Infinity,-Infinity]){
+   assert.throws(()=>matchMass(n,200,5,'ppm'));
+   assert.throws(()=>windowFor(200,n,'Da'));
+ }
+});

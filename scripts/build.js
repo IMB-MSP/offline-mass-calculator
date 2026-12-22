@@ -1,11 +1,22 @@
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
-const version=JSON.parse(fs.readFileSync('package.json','utf8')).version;
+import {manifest} from './manifest.js';
+const version=manifest.appVersion;
+const fonts=['DMSans-Regular','DMSans-Bold','DMMono-Regular','Lora-Regular'].map(file=>{
+  const family=file.split('-')[0];
+  const bytes=fs.readFileSync('fonts/'+file+'.ttf').toString('base64');
+  return `@font-face{font-family:${family};font-weight:${file.endsWith('Bold')?700:400};font-display:swap;src:url(data:font/ttf;base64,${bytes}) format('truetype')}`;
+}).join('\n');
+const notices=['LICENSE','fonts/OFL.txt'].map(file=>fs.readFileSync(file,'utf8')).join('\n\n').replaceAll('&','&amp;').replaceAll('<','&lt;');
 const digest=s=>createHash('sha256').update(s).digest('base64');
-const files=['data/atomic-masses.js','data/adduct-definitions.js','src/formula-parser.js','src/mass-engine.js','src/adduct-engine.js','src/isotope-engine.js','src/csv-handler.js','src/skyline-export.js','src/batch.js','src/ion-options.js','src/app.js'];
-const js=`const APP_VERSION=${JSON.stringify(version)};\n`+files.map(f=>fs.readFileSync(f,'utf8').replace(/import\s+\{[^}]*\}\s+from\s+['"][^'"]+['"];?/g,'').replace(/^export /gm,'')).join('\n');
-let html=fs.readFileSync('index.html','utf8').replace('{{APP_VERSION}}',()=>version).replace('/* STYLES */',()=>fs.readFileSync('styles.css','utf8')).replace('/* SCRIPT */',()=>js.replaceAll('</script','<\\/script'));
+const files=['data/atomic-masses.js','data/adduct-definitions.js','src/formula-parser.js','src/mass-engine.js','src/adduct-engine.js','src/isotope-engine.js','src/csv-handler.js','src/skyline-export.js','src/batch.js','src/ion-options.js','src/provenance.js','src/app.js'];
+const js=`const MANIFEST=${JSON.stringify(manifest)};\n`+files.map(f=>fs.readFileSync(f,'utf8').replace(/import\s+\{[^}]*\}\s+from\s+['"][^'"]+['"];?/g,'').replace(/^export /gm,'')).join('\n');
+let html=fs.readFileSync('index.html','utf8').replace('{{APP_VERSION}}',()=>version).replace('{{FONT_NOTICES}}',()=>notices).replace('/* STYLES */',()=>fonts+'\n'+fs.readFileSync('styles.css','utf8')).replace('/* SCRIPT */',()=>js.replaceAll('</script','<\\/script'));
 const script=html.match(/<script type="module">([\s\S]*)<\/script>/)[1];
 const style=html.match(/<style>([\s\S]*?)<\/style>/)[1];
 html=html.replace("script-src 'none'",`script-src 'sha256-${digest(script)}'`).replace("style-src 'none'",`style-src 'sha256-${digest(style)}'`);
-fs.mkdirSync('dist',{recursive:true});fs.writeFileSync('dist/offline-mass-calculator.html',html);console.log(`Built dist/offline-mass-calculator.html (${Buffer.byteLength(html)} bytes)`);
+fs.mkdirSync('dist',{recursive:true});const output='dist/offline-mass-calculator.html';
+const temp=output+'.'+process.pid+'.tmp';
+fs.writeFileSync(temp,html);
+fs.renameSync(temp,output);
+console.log(`Built dist/offline-mass-calculator.html (${Buffer.byteLength(html)} bytes)`);

@@ -43,7 +43,7 @@ export function importCompounds(text,requireHeader=false) {
     const [name,formula]=row.fields.map(x=>x.trim());
     if(!name||name.length>300)throw Error('Name must contain 1–300 characters.');
     const composition=parseFormula(formula);
-    valid.push({name,formula:hill(composition),composition,...masses(composition)});
+    valid.push({name,inputFormula:formula,formula:hill(composition),composition,...masses(composition)});
   }catch(e){invalid.push({row:row.line,name:row.fields[0]||'',formula:row.fields[1]||'',error:e.message});}}
   return {valid,invalid};
 }
